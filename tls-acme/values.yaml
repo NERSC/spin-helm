@@ -1,0 +1,37 @@
+email: ""
+
+externalHosts: []
+
+image:
+  repository: ghcr.io/hrzhao76/acme
+  pullPolicy: Always
+  tag: latest
+
+nameOverride: ""
+fullnameOverride: ""
+
+podSecurityContext: {}
+
+securityContext:
+  capabilities:
+    drop:
+      - ALL
+  readOnlyRootFilesystem: false
+  runAsNonRoot: true
+
+service:
+  type: ClusterIP
+  port: 8080
+
+kubeconfig:
+  secretName: kubeconfig
+
+cert:
+  secretName: ""
+
+cronJob:
+  schedule: "5 12 1 */2 *"
+
+acme:
+  server: letsencrypt_test
+  webRoot: /tmp/acme-webroot

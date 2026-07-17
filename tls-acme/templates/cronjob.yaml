@@ -1,8 +1,10 @@
-{{- $webrootPath := .Values.webServer.webrootPath -}}
-{{- $claimName := (printf "%s-webroot" (include "spin-acme.fullname" .)) -}}
-{{- if .Values.webServer.existing -}}
-  {{- $claimName = .Values.webServer.claimName -}}
-{{- end }}
+{{- if empty .Values.externalHosts -}}
+{{- fail "externalHosts must contain at least one hostname" -}}
+{{- end -}}
+{{- if not .Values.email -}}
+{{- fail "email is required" -}}
+{{- end -}}
+{{- $secretName := default (printf "%s-tls" .Release.Name) .Values.cert.secretName -}}
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -10,58 +12,55 @@ metadata:
   labels:
     {{- include "spin-acme.labels" . | nindent 4 }}
 spec:
-  concurrencyPolicy: Allow
+  concurrencyPolicy: Forbid
   failedJobsHistoryLimit: 1
   jobTemplate:
     metadata:
       namespace: {{ .Release.Namespace }}
     spec:
       template:
+        metadata:
+          labels:
+            {{- include "spin-acme.selectorLabels" . | nindent 12 }}
+            app.kubernetes.io/component: acme-solver
         spec:
           containers:
           - command:
-            {{- if .Values.webServer.existing }}
-            - /opt/get_cert_update_ssl_with_websrv.sh
-            {{- else }}
-            - /opt/get_cert_update_ssl.sh
-            {{- end }}
+            - /opt/get_cert.sh
             env:
             - name: EMAIL
-              value: {{ .Values.email }}
+              value: {{ .Values.email | quote }}
             - name: DOMAIN
-              value: {{ join ":" .Values.ingress.userDomains | quote }}
+              value: {{ join ":" .Values.externalHosts | quote }}
             - name: KUBECONFIG
               value: /kube/{{ .Values.kubeconfig.secretName }}
             - name: CERT_SECRET_NAME
-              value: {{ .Values.cert.secretName }}
-            - name: INGRESS_NAME
-              value: {{ .Values.ingress.name }}
+              value: {{ $secretName | quote }}
+            - name: HTTP_PORT
+              value: {{ .Values.service.port | quote }}
             - name: WEB_ROOT
-              value: {{ $webrootPath }}
-            {{- if not .Values.webServer.existing }}
-            - name: DUMMY_WEBSERVER
-              value: {{ include "spin-acme.fullname" . }}-websrv
-            {{- end }}
-            image: "ghcr.io/dingp/acme:latest"
-            imagePullPolicy: Always
+              value: {{ .Values.acme.webRoot | quote }}
+            - name: ACME_SERVER
+              value: {{ .Values.acme.server | quote }}
+            image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+            imagePullPolicy: {{ .Values.image.pullPolicy }}
+            ports:
+              - name: http
+                containerPort: {{ .Values.service.port }}
+                protocol: TCP
             name: container-0
             securityContext:
               {{- toYaml .Values.securityContext | nindent 14 }}
             volumeMounts:
-            - mountPath: {{ $webrootPath }}
-              name: vol-{{ include "spin-acme.fullname" . }}-webroot-cron
             - mountPath: /kube
               name: vol-{{ include "spin-acme.fullname" . }}-kubeconfig
           restartPolicy: Never
           securityContext:
             {{- toYaml .Values.podSecurityContext | nindent 12 }}
           volumes:
-          - name: vol-{{ include "spin-acme.fullname" . }}-webroot-cron
-            persistentVolumeClaim:
-              claimName: {{ $claimName }}
           - name: vol-{{ include "spin-acme.fullname" . }}-kubeconfig
             secret:
               defaultMode: 438
               optional: false
               secretName: {{ .Values.kubeconfig.secretName }}
-  schedule: {{ .Values.cronJob.schedule }}
+  schedule: {{ .Values.cronJob.schedule | quote }}

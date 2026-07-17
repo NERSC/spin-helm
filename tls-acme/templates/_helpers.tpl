@@ -50,10 +50,6 @@ app.kubernetes.io/name: {{ include "spin-acme.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
-{{- define "spin-acme.existingWebsrvSelectorLabels" -}}
-workloadselector: {{ printf "%s-%s" .Release.Namespace .Values.webServer.deploymentName }}
-{{- end }}
-
 {{/*
 Create the name of the service account to use
 */}}
@@ -75,3 +71,7 @@ Generate certificates for custom-metrics api server
 tls.crt: {{ $cert.Cert | b64enc }}
 tls.key: {{ $cert.Key | b64enc }}
 {{- end -}}
+
+{{- define "spin-acme.solverServiceName" -}}
+{{ include "spin-acme.fullname" . }}-solver
+{{- end }}

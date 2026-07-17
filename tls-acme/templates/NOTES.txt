@@ -1,0 +1,32 @@
+Spin ACME is configured for this release.
+
+External hosts:
+{{- range .Values.externalHosts }}
+  - {{ . }}
+{{- end }}
+
+Resources:
+  CronJob:       {{ include "spin-acme.fullname" . }}-cron
+  Solver Service: {{ include "spin-acme.solverServiceName" . }}
+  TLS Secret:    {{ default (printf "%s-tls" .Release.Name) .Values.cert.secretName }}
+
+The parent Ingress must route this path for every external host:
+  /.well-known/acme-challenge/ -> {{ include "spin-acme.solverServiceName" . }}:{{ .Values.service.port }}
+
+Trigger the first certificate request:
+  kubectl -n {{ .Release.Namespace }} create job \
+    --from=cronjob/{{ include "spin-acme.fullname" . }}-cron \
+    {{ include "spin-acme.fullname" . }}-initial
+
+Follow the certificate Job logs:
+  kubectl -n {{ .Release.Namespace }} logs \
+    job/{{ include "spin-acme.fullname" . }}-initial --follow
+
+Inspect the TLS Secret after the Job succeeds:
+  kubectl -n {{ .Release.Namespace }} get secret \
+    {{ default (printf "%s-tls" .Release.Name) .Values.cert.secretName }}
+
+The TLS Secret is created as a Helm pre-install hook and is retained after
+uninstall. Delete it manually only when the certificate is no longer needed:
+  kubectl -n {{ .Release.Namespace }} delete secret \
+    {{ default (printf "%s-tls" .Release.Name) .Values.cert.secretName }}
